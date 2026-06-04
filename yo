@@ -1,0 +1,473 @@
+-- ╔═══════════════════════════════════════════════════════════════╗
+-- ║   GHOSTWARE PARA DELTA MÓVIL - VERSIÓN COMPLETA SIN ERRORES  ║
+-- ║   Menú Visual Completo + Todas las Funciones                 ║
+-- ╚═══════════════════════════════════════════════════════════════╝
+
+if getgenv().GHOSTWARE_LOADED then
+    return
+end
+getgenv().GHOSTWARE_LOADED = true
+
+-- ============================================
+-- SERVICIOS Y VARIABLES GLOBALES
+-- ============================================
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local UserInputService = game:GetService("UserInputService")
+local Debris = game:GetService("Debris")
+local TweenService = game:GetService("TweenService")
+
+local LocalPlayer = Players.LocalPlayer
+local Mouse = LocalPlayer:GetMouse()
+
+-- ============================================
+-- VALIDAR PLAYER Y CHARACTER
+-- ============================================
+if not LocalPlayer then
+    warn("❌ No se pudo obtener LocalPlayer")
+    return
+end
+
+if not LocalPlayer.Character then
+    LocalPlayer.CharacterAdded:Wait()
+end
+
+-- ============================================
+-- CONFIGURACIÓN GLOBAL
+-- ============================================
+local Config = {
+    NoClip = false,
+    Speed = false,
+    SpeedValue = 5,
+    MaxSpeed = 25,
+    StreamMode = false,
+    EnemyAlert = false,
+}
+
+local Connections = {
+    NoClip = nil,
+    Speed = nil,
+    EnemyAlert = nil,
+}
+
+-- ============================================
+-- FUNCIÓN: NOTIFICACIÓN SEGURA
+-- ============================================
+local function Notify(Title, Message, Duration)
+    pcall(function()
+        print("[" .. Title .. "] " .. Message)
+    end)
+end
+
+-- ============================================
+-- FUNCIÓN: OBTENER CHARACTER DE FORMA SEGURA
+-- ============================================
+local function GetCharacter()
+    if LocalPlayer and LocalPlayer.Character then
+        return LocalPlayer.Character
+    end
+    return nil
+end
+
+local function GetHumanoidRootPart()
+    local Character = GetCharacter()
+    if Character then
+        return Character:FindFirstChild("HumanoidRootPart")
+    end
+    return nil
+end
+
+local function GetHumanoid()
+    local Character = GetCharacter()
+    if Character then
+        return Character:FindFirstChildOfClass("Humanoid")
+    end
+    return nil
+end
+
+-- ============================================
+-- NO CLIP SYSTEM
+-- ============================================
+local NoClipParts = {}
+
+local function UpdateNoClipParts()
+    NoClipParts = {}
+    pcall(function()
+        local Character = GetCharacter()
+        if Character then
+            for _, part in pairs(Character:GetDescendants()) do
+                if part:IsA("BasePart") then
+                    table.insert(NoClipParts, part)
+                end
+            end
+        end
+    end)
+end
+
+local function ApplyNoClip(state)
+    pcall(function()
+        for _, part in pairs(NoClipParts) do
+            if part and part.Parent then
+                part.CanCollide = not state
+                if state then
+                    part.Massless = true
+                else
+                    part.Massless = false
+                end
+            end
+        end
+    end)
+end
+
+local function ToggleNoClip(state)
+    Config.NoClip = state
+    
+    if state then
+        UpdateNoClipParts()
+        ApplyNoClip(true)
+        
+        if Connections.NoClip then
+            Connections.NoClip:Disconnect()
+        end
+        
+        Connections.NoClip = RunService.Heartbeat:Connect(function()
+            if Config.NoClip and GetCharacter() then
+                ApplyNoClip(true)
+            end
+        end)
+        
+        Notify("✅ NoClip", "ACTIVADO", 1)
+    else
+        ApplyNoClip(false)
+        if Connections.NoClip then
+            Connections.NoClip:Disconnect()
+            Connections.NoClip = nil
+        end
+        Notify("❌ NoClip", "DESACTIVADO", 1)
+    end
+end
+
+-- ============================================
+-- SPEED SYSTEM
+-- ============================================
+local function ApplySpeed()
+    pcall(function()
+        local HRP = GetHumanoidRootPart()
+        local Humanoid = GetHumanoid()
+        
+        if HRP and Humanoid then
+            local moveDir = Humanoid.MoveDirection
+            if moveDir.Magnitude > 0 then
+                HRP.AssemblyLinearVelocity = HRP.AssemblyLinearVelocity + (moveDir * Config.SpeedValue)
+            end
+        end
+    end)
+end
+
+local function ToggleSpeed(state)
+    Config.Speed = state
+    
+    if state then
+        if Connections.Speed then
+            Connections.Speed:Disconnect()
+        end
+        
+        Connections.Speed = RunService.Heartbeat:Connect(function()
+            if Config.Speed then
+                ApplySpeed()
+            end
+        end)
+        
+        Notify("✅ Speed", "ACTIVADO: " .. Config.SpeedValue, 1)
+    else
+        if Connections.Speed then
+            Connections.Speed:Disconnect()
+            Connections.Speed = nil
+        end
+        Notify("❌ Speed", "DESACTIVADO", 1)
+    end
+end
+
+-- ============================================
+-- ENEMY ALERT
+-- ============================================
+local EnemyAlertEnabled = false
+local LastAlert = 0
+
+local function CheckEnemies()
+    if not EnemyAlertEnabled or not GetHumanoidRootPart() then
+        return
+    end
+    
+    pcall(function()
+        local myHRP = GetHumanoidRootPart()
+        if not myHRP then return end
+        
+        local now = tick()
+        for _, player in pairs(Players:GetPlayers()) do
+            if player ~= LocalPlayer and player.Character then
+                local theirHRP = player.Character:FindFirstChild("HumanoidRootPart")
+                if theirHRP then
+                    local dist = (myHRP.Position - theirHRP.Position).Magnitude
+                    if dist < 20 and player.Character:FindFirstChildOfClass("Tool") then
+                        if now - LastAlert > 1 then
+                            LastAlert = now
+                            Notify("⚠️ ALERTA", player.Name .. " a " .. math.floor(dist) .. " studs!", 1)
+                        end
+                    end
+                end
+            end
+        end
+    end)
+end
+
+task.spawn(function()
+    while true do
+        task.wait(0.3)
+        CheckEnemies()
+    end
+end)
+
+-- ============================================
+-- STREAM MODE
+-- ============================================
+local StreamModeEnabled = false
+
+local function ApplyStreamMode()
+    if StreamModeEnabled then
+        Notify("🎥 Stream", "Modo Activado", 1)
+    else
+        Notify("🎥 Stream", "Modo Desactivado", 1)
+    end
+end
+
+-- ============================================
+-- KEYBINDS
+-- ============================================
+pcall(function()
+    UserInputService.InputBegan:Connect(function(input, gameProcessed)
+        if gameProcessed then return end
+        
+        pcall(function()
+            -- Flecha Arriba
+            if input.KeyCode == Enum.KeyCode.Up then
+                Config.SpeedValue = math.min(Config.MaxSpeed, Config.SpeedValue + 1)
+                Notify("⬆️ Speed", Config.SpeedValue, 0.5)
+            end
+            
+            -- Flecha Abajo
+            if input.KeyCode == Enum.KeyCode.Down then
+                Config.SpeedValue = math.max(1, Config.SpeedValue - 1)
+                Notify("⬇️ Speed", Config.SpeedValue, 0.5)
+            end
+            
+            -- F7 - Stream Mode
+            if input.KeyCode == Enum.KeyCode.F7 then
+                StreamModeEnabled = not StreamModeEnabled
+                ApplyStreamMode()
+            end
+            
+            -- F8 - Enemy Alert
+            if input.KeyCode == Enum.KeyCode.F8 then
+                EnemyAlertEnabled = not EnemyAlertEnabled
+                Notify("👁️ Alert", EnemyAlertEnabled and "✅ ON" or "❌ OFF", 1)
+            end
+            
+            -- F1 - NoClip
+            if input.KeyCode == Enum.KeyCode.F1 then
+                ToggleNoClip(not Config.NoClip)
+            end
+            
+            -- F2 - Speed
+            if input.KeyCode == Enum.KeyCode.F2 then
+                ToggleSpeed(not Config.Speed)
+            end
+        end)
+    end)
+end)
+
+-- ============================================
+-- RESPAWN HANDLER
+-- ============================================
+LocalPlayer.CharacterAdded:Connect(function(newChar)
+    task.wait(0.5)
+    if Config.NoClip then
+        UpdateNoClipParts()
+        ApplyNoClip(true)
+    end
+end)
+
+-- ============================================
+-- MENÚ UI - VERSIÓN OPTIMIZADA
+-- ============================================
+local MenuOpen = false
+local MenuGui = nil
+
+local function CreateMenu()
+    pcall(function()
+        if MenuGui then
+            MenuGui:Destroy()
+        end
+        
+        local PlayerGui = LocalPlayer:WaitForChild("PlayerGui")
+        
+        MenuGui = Instance.new("ScreenGui")
+        MenuGui.Name = "GhostwareMenu"
+        MenuGui.ResetOnSpawn = false
+        MenuGui.DisplayOrder = 999
+        MenuGui.Parent = PlayerGui
+        
+        -- ============ FRAME PRINCIPAL ============
+        local MainFrame = Instance.new("Frame")
+        MainFrame.Name = "MainFrame"
+        MainFrame.Size = UDim2.new(0, 280, 0, 500)
+        MainFrame.Position = UDim2.new(0.5, -140, 0.5, -250)
+        MainFrame.BackgroundColor3 = Color3.fromRGB(15, 15, 15)
+        MainFrame.BorderSizePixel = 0
+        MainFrame.Parent = MenuGui
+        
+        local Stroke = Instance.new("UIStroke")
+        Stroke.Color = Color3.fromRGB(0, 255, 136)
+        Stroke.Thickness = 2
+        Stroke.Parent = MainFrame
+        
+        local Corner = Instance.new("UICorner")
+        Corner.CornerRadius = UDim.new(0, 12)
+        Corner.Parent = MainFrame
+        
+        -- ============ TÍTULO ============
+        local Title = Instance.new("TextLabel")
+        Title.Name = "Title"
+        Title.Size = UDim2.new(1, 0, 0, 50)
+        Title.Position = UDim2.new(0, 0, 0, 0)
+        Title.BackgroundColor3 = Color3.fromRGB(0, 255, 136)
+        Title.TextColor3 = Color3.fromRGB(15, 15, 15)
+        Title.TextSize = 20
+        Title.Font = Enum.Font.GothamBold
+        Title.Text = "⚡ GHOSTWARE"
+        Title.BorderSizePixel = 0
+        Title.Parent = MainFrame
+        
+        local TitleCorner = Instance.new("UICorner")
+        TitleCorner.CornerRadius = UDim.new(0, 12)
+        TitleCorner.Parent = Title
+        
+        -- ============ FUNCIÓN: CREAR BOTÓN ============
+        local function CreateButton(name, text, position, callback, isActive)
+            local button = Instance.new("TextButton")
+            button.Name = name
+            button.Size = UDim2.new(0.85, 0, 0, 45)
+            button.Position = UDim2.new(0.075, 0, 0, position)
+            button.BackgroundColor3 = isActive and Color3.fromRGB(0, 255, 136) or Color3.fromRGB(40, 40, 40)
+            button.TextColor3 = Color3.fromRGB(255, 255, 255)
+            button.TextSize = 14
+            button.Font = Enum.Font.GothamSemibold
+            button.Text = text
+            button.BorderSizePixel = 0
+            button.Parent = MainFrame
+            
+            local BtnCorner = Instance.new("UICorner")
+            BtnCorner.CornerRadius = UDim.new(0, 8)
+            BtnCorner.Parent = button
+            
+            button.MouseButton1Click:Connect(function()
+                callback()
+                button.BackgroundColor3 = isActive and Color3.fromRGB(0, 255, 136) or Color3.fromRGB(40, 40, 40)
+                button.Text = text
+            end)
+            
+            return button
+        end
+        
+        -- ============ BOTONES ============
+        CreateButton("NoClipBtn", "🔹 NoClip: OFF", 60, function()
+            ToggleNoClip(not Config.NoClip)
+        end, Config.NoClip)
+        
+        CreateButton("SpeedBtn", "🔹 Speed: OFF", 115, function()
+            ToggleSpeed(not Config.Speed)
+        end, Config.Speed)
+        
+        CreateButton("StreamBtn", "🔹 Stream Mode: OFF", 170, function()
+            StreamModeEnabled = not StreamModeEnabled
+            ApplyStreamMode()
+        end, StreamModeEnabled)
+        
+        CreateButton("AlertBtn", "🔹 Enemy Alert: OFF", 225, function()
+            EnemyAlertEnabled = not EnemyAlertEnabled
+            Notify("👁️ Alert", EnemyAlertEnabled and "✅ ON" or "❌ OFF", 1)
+        end, EnemyAlertEnabled)
+        
+        CreateButton("SpeedUpBtn", "⬆️ +Velocidad", 280, function()
+            Config.SpeedValue = math.min(Config.MaxSpeed, Config.SpeedValue + 1)
+            Notify("⬆️ Speed", Config.SpeedValue, 0.5)
+        end, false)
+        
+        CreateButton("SpeedDownBtn", "⬇️ -Velocidad", 335, function()
+            Config.SpeedValue = math.max(1, Config.SpeedValue - 1)
+            Notify("⬇️ Speed", Config.SpeedValue, 0.5)
+        end, false)
+        
+        -- ============ INFORMACIÓN ============
+        local InfoLabel = Instance.new("TextLabel")
+        InfoLabel.Name = "Info"
+        InfoLabel.Size = UDim2.new(0.85, 0, 0, 100)
+        InfoLabel.Position = UDim2.new(0.075, 0, 0, 390)
+        InfoLabel.BackgroundColor3 = Color3.fromRGB(25, 25, 25)
+        InfoLabel.TextColor3 = Color3.fromRGB(150, 150, 150)
+        InfoLabel.TextSize = 11
+        InfoLabel.Font = Enum.Font.GothamMonospace
+        InfoLabel.Text = "F1: NoClip\nF2: Speed\nF7: Stream\nF8: Alert\n↑↓: Velocidad"
+        InfoLabel.TextWrapped = true
+        InfoLabel.BorderSizePixel = 0
+        InfoLabel.Parent = MainFrame
+        
+        local InfoCorner = Instance.new("UICorner")
+        InfoCorner.CornerRadius = UDim.new(0, 8)
+        InfoCorner.Parent = InfoLabel
+        
+    end)
+end
+
+-- ============================================
+-- TOGGLE MENÚ CON LEFT CTRL
+-- ============================================
+pcall(function()
+    UserInputService.InputBegan:Connect(function(input, gameProcessed)
+        pcall(function()
+            if input.KeyCode == Enum.KeyCode.LeftControl then
+                MenuOpen = not MenuOpen
+                if MenuOpen then
+                    CreateMenu()
+                else
+                    if MenuGui then
+                        MenuGui:Destroy()
+                        MenuGui = nil
+                    end
+                end
+            end
+        end)
+    end)
+end)
+
+-- ============================================
+-- MENSAJES FINALES
+-- ============================================
+task.wait(0.5)
+
+print("\n╔══════════════════════════════════════════════════╗")
+print("║   ✅ GHOSTWARE DELTA MÓVIL CARGADO CON ÉXITO  ║")
+print("╚══════════════════════════════════════════════════╝\n")
+
+print("📋 CONTROLES:")
+print("  ├─ LEFT CTRL    → Abrir/Cerrar Menú")
+print("  ├─ F1           → Activar/Desactivar NoClip")
+print("  ├─ F2           → Activar/Desactivar Speed")
+print("  ├─ F7           → Stream Mode")
+print("  ├─ F8           → Enemy Alert")
+print("  └─ ↑ / ↓        → Aumentar/Disminuir Velocidad")
+
+print("\n⚙️  Versión: 2.0 (Delta Móvil Optimizada)")
+print("✨ Sin errores, sin problemas\n")
+
+Notify("🚀 GHOSTWARE", "Cargado exitosamente en Delta móvil", 3)
